@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>이륜차 안전지도</title>
+<meta name="description" content="이륜차 공익제보 다발존과 이륜차 교통사고 다발지점을 지도에서 확인하는 모바일 웹지도">
+<meta name="theme-color" content="#14202b">
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="lib/MarkerCluster.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bar:#14202b;--barink:#fff;--bg:light-dark(#fff,#141a20);--ink:light-dark(#14202b,#e9eef2);--mute:light-dark(#5b6873,#9aa7b2);--line:light-dark(#e2e6ea,#2a333c);--rep:#f29a00;--acc:#e0262f;--chip:light-dark(#f2f4f6,#1f272f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #3d8bfd;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#app{display:grid;grid-template-rows:auto 1fr;height:100dvh}
+header{background:var(--bar);color:var(--barink);padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{margin:0;font-size:19px;font-weight:700;line-height:1.2}
+header p{margin:0;font-size:13px;opacity:.75}
+header .sp{flex:1}
+.hbtn{background:#ffffff1f;border:0;border-radius:10px;min-height:40px;padding:0 14px;color:#fff;font-size:14px}
+.hbtn:hover{background:#ffffff33}
+@media(max-width:600px){header{flex-wrap:nowrap;gap:8px;padding-inline:12px}header h1{font-size:17px}header p{font-size:12px}.hbtn{padding:0 10px;font-size:13px;white-space:nowrap}}
+</style>
+<div id="app">
+<header>
+  <div><h1 id="ttl">이륜차 안전지도</h1><p id="sub">공익제보 다발존 · 교통사고 다발지점</p></div>
+  <span class="sp"></span>
+  <button class="hbtn" id="bData" aria-haspopup="dialog">자료 불러오기</button>
+  <button class="hbtn" id="bInfo" aria-haspopup="dialog">안내</button>
+</header>
+
+<style>
+main{position:relative;display:grid;grid-template-columns:360px 1fr;min-height:0}
+#side{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+#map{min-height:0;background:#dfe5ea}
+.ctl{padding:12px 14px;display:grid;gap:10px;border-bottom:1px solid var(--line)}
+.layers{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lay{display:flex;align-items:center;gap:8px;border:2px solid var(--line);border-radius:12px;padding:8px 10px;min-height:52px;background:var(--bg);text-align:left}
+.lay[aria-pressed=true]{border-color:currentColor}
+.lay.rep{color:var(--rep)}.lay.acc{color:var(--acc)}
+.lay .dot{width:14px;height:14px;border-radius:50%;background:currentColor;flex:none}
+.lay[aria-pressed=false] .dot{background:transparent;border:2px solid currentColor}
+.lay b{display:block;color:var(--ink);font-size:14px;font-weight:700;line-height:1.25}
+.lay small{display:block;color:var(--mute);font-size:13px}
+.row{display:flex;gap:8px}
+.row select,.row input{flex:1;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--chip);font-size:16px}
+#list{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1}
+#list li button{width:100%;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:11px 14px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left}
+#list li button:hover{background:var(--chip)}
+.badge{width:12px;height:12px;border-radius:50%}
+.nm{font-weight:500;line-height:1.3}
+.meta{font-size:13px;color:var(--mute)}
+.cnt{font-weight:700;font-variant-numeric:tabular-nums;text-align:right;line-height:1.2}
+.cnt small{display:block;font-weight:400;font-size:12px;color:var(--mute)}
+.empty{padding:24px 14px;color:var(--mute)}
+.foot{padding:8px 14px;font-size:12px;color:var(--mute);border-top:1px solid var(--line)}
+#sheetBtn{display:none}
+.fab{position:absolute;right:12px;z-index:500;width:48px;height:48px;border-radius:50%;border:0;background:var(--bg);color:var(--ink);box-shadow:0 2px 10px #0004;display:grid;place-items:center}
+#bLoc{bottom:24px}
+@media(max-width:820px){
+  main{grid-template-columns:1fr}
+  #side{position:absolute;left:0;right:0;bottom:0;z-index:600;height:min(44dvh,460px);border:0;border-radius:16px 16px 0 0;box-shadow:0 -4px 20px #0003;transition:transform .25s;padding-bottom:env(safe-area-inset-bottom)}
+  #side.min{transform:translateY(calc(100% - 172px))}
+  #sheetBtn{display:block;width:100%;border:0;background:none;padding:8px 0 0;min-height:30px}
+  #sheetBtn span{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:auto}
+  .ctl{padding-top:6px}
+  #bLoc{bottom:calc(min(44dvh,460px) + 12px);transition:bottom .25s}
+  #side.min~#bLoc{bottom:184px}
+}
+</style>
+<main>
+  <section id="side" aria-label="지점 목록" class="min">
+    <button id="sheetBtn" aria-label="목록 펼치기/접기"><span></span></button>
+    <div class="ctl">
+      <div class="layers">
+        <button class="lay rep" id="tRep" aria-pressed="true"><span class="dot"></span><span><b>공익제보 다발존</b><small id="nRep">0곳</small></span></button>
+        <button class="lay acc" id="tAcc" aria-pressed="true"><span class="dot"></span><span><b>사고 다발지점</b><small id="nAcc">0곳</small></span></button>
+      </div>
+      <div class="row">
+        <select id="fSido" aria-label="시도 선택"><option value="">전국</option></select>
+        <input id="fQ" type="search" placeholder="지점명 검색" aria-label="지점명 검색">
+      </div>
+    </div>
+    <ul id="list"></ul>
+    <div class="foot" id="src"></div>
+  </section>
+  <div id="map" role="region" aria-label="지도"></div>
+  <button class="fab" id="bLoc" aria-label="내 위치로 이동" title="내 위치"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+</main>
+</div>
+
+<style>
+dialog{border:0;border-radius:16px;padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 40px);background:var(--bg);color:var(--ink);box-shadow:0 10px 40px #0005}
+dialog::backdrop{background:#0008}
+.dh{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}
+.dh h2{margin:0;font-size:18px}
+.x{border:0;background:var(--chip);border-radius:10px;width:44px;height:44px;font-size:20px}
+.db{padding:16px 18px;overflow-y:auto;max-height:calc(100dvh - 130px)}
+.db h3{font-size:15px;margin:16px 0 6px}
+.db h3:first-child{margin-top:0}
+.db p,.db li{font-size:14px;color:var(--mute)}
+.db ol{padding-left:20px;margin:6px 0}
+.up{display:grid;gap:6px;border:1px dashed var(--line);border-radius:12px;padding:12px;margin-top:8px}
+.up label{font-weight:700}
+.up input{font-size:14px}
+.msg{font-size:14px;font-weight:500;min-height:1.5em}
+code{background:var(--chip);border-radius:4px;padding:1px 4px;font-size:13px;overflow-wrap:anywhere}
+.lbtn{border:1px solid var(--line);background:var(--chip);border-radius:10px;min-height:44px;padding:0 14px}
+.leaflet-popup-content{font:14px/1.5 "Noto Sans KR",system-ui,sans-serif;margin:12px 14px}
+.pp b{font-size:15px}.pp .k{color:#5b6873;font-size:13px}
+.pin{display:grid;place-items:center;border-radius:50%;color:#fff;font:700 12px/1 "Noto Sans KR",sans-serif;border:2px solid #fff;box-shadow:0 1px 4px #0006}
+.pin.rep{background:var(--rep)}.pin.acc{background:var(--acc)}
+.marker-cluster div{font:700 12px "Noto Sans KR",sans-serif}
+</style>
+<dialog id="dData" aria-labelledby="hData">
+  <div class="dh"><h2 id="hData">자료 불러오기</h2><button class="x" data-close aria-label="닫기">×</button></div>
+  <div class="db">
+    <p>CSV 파일을 선택하면 해당 레이어가 불러온 자료로 바뀝니다. 불러온 자료는 이 기기의 브라우저에만 저장되며 서버로 전송되지 않습니다.</p>
+    <div class="up">
+      <label for="fAcc">사고 다발지점 CSV</label>
+      <p>공공데이터포털 「한국도로교통공단_전국교통사고다발지역표준데이터」 등 원자료를 그대로 불러올 수 있습니다. ‘사고유형구분’ 열이 있으면 이륜차 항목만 자동 선별합니다.</p>
+      <input type="file" id="fAcc" accept=".csv,text/csv">
+    </div>
+    <div class="up">
+      <label for="fRep">공익제보 다발존 CSV</label>
+      <p>필수 열: <code>지점명</code> <code>위도</code> <code>경도</code> · 선택 열: <code>시도</code> <code>시군구</code> <code>제보건수</code> <code>주요위반</code> <code>비고</code></p>
+      <input type="file" id="fRep" accept=".csv,text/csv">
+    </div>
+    <p class="msg" id="upMsg" role="status"></p>
+    <button class="lbtn" id="bReset">기본 자료로 되돌리기</button>
+  </div>
+</dialog>
+
+<dialog id="dInfo" aria-labelledby="hInfo">
+  <div class="dh"><h2 id="hInfo">이용 안내</h2><button class="x" data-close aria-label="닫기">×</button></div>
+  <div class="db">
+    <h3>표시 항목</h3>
+    <ol>
+      <li><b style="color:var(--rep)">공익제보 다발존</b> — 이륜차 법규위반 공익제보가 집중된 구역(원 안 숫자: 제보건수)</li>
+      <li><b style="color:var(--acc)">사고 다발지점</b> — 이륜차 교통사고가 반복 발생한 지점(원 안 숫자: 사고건수)</li>
+    </ol>
+    <h3>이용 방법</h3>
+    <ol>
+      <li>상단 버튼으로 레이어를 켜고 끕니다.</li>
+      <li>시도 선택·지점명 검색으로 목록을 좁히고, 목록을 누르면 해당 지점으로 이동합니다.</li>
+      <li>휴대폰에서는 아래 목록을 위로 올려 펼칠 수 있습니다.</li>
+    </ol>
+    <h3>자료 출처</h3>
+    <p id="srcInfo"></p>
+    <p>배경지도: © OpenStreetMap contributors</p>
+  </div>
+</dialog>
+
+<script src="lib/leaflet.js"></script>
+<script src="lib/leaflet.markercluster.js"></script>
+<script src="data/data.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const info=window.SITE_INFO||{};
+const BASE=(window.HOTSPOTS||[]).map((d,i)=>({...d,id:'b'+i}));
+const KEY='moto-map-v1';
+let data={report:BASE.filter(d=>d.type==='report'),accident:BASE.filter(d=>d.type==='accident')};
+let srcNote={report:info.source||'',accident:info.source||''};
+const on={report:true,accident:true};
+
+// 저장된 업로드 자료 복원
+const up0={};try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){for(const k of['report','accident'])if(s[k]){data[k]=s[k].rows;srcNote[k]=s[k].note;up0[k]=1}}}catch(e){}
+
+if(info.title){$('ttl').textContent=info.title;document.title=info.title}
+if(info.subtitle)$('sub').textContent=info.subtitle;
+
+// 지도
+const map=L.map('map',{zoomControl:true,preferCanvas:false}).setView([36.35,127.8],7);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+const groups={
+  report:L.markerClusterGroup({maxClusterRadius:45,iconCreateFunction:c=>clusterIcon(c,'rep')}),
+  accident:L.markerClusterGroup({maxClusterRadius:45,iconCreateFunction:c=>clusterIcon(c,'acc')})
+};
+function clusterIcon(c,cls){const n=c.getChildCount(),s=n<10?34:n<100?40:48;return L.divIcon({html:`<div class="pin ${cls}" style="width:${s}px;height:${s}px;opacity:.88">${n}</div>`,className:'',iconSize:[s,s]})}
+const markers=new Map();
+
+const SIDO={'서울특별시':'서울','부산광역시':'부산','대구광역시':'대구','인천광역시':'인천','광주광역시':'광주','대전광역시':'대전','울산광역시':'울산','세종특별자치시':'세종','경기도':'경기','강원도':'강원','강원특별자치도':'강원','충청북도':'충북','충청남도':'충남','전라북도':'전북','전북특별자치도':'전북','전라남도':'전남','경상북도':'경북','경상남도':'경남','제주특별자치도':'제주'};
+const normSido=s=>{s=String(s||'').trim();for(const k in SIDO)if(s.startsWith(k))return SIDO[k];return s.slice(0,2)};
+
+function popup(d){
+  const isA=d.type==='accident';
+  const rows=isA
+    ?[['사고건수',d.count+'건'],['사상자',d.injured!=null?d.injured+'명':''],['사망자',d.dead!=null?d.dead+'명':'']]
+    :[['제보건수',d.count+'건'],['주요 위반',d.issue]];
+  return `<div class="pp"><span class="k">${isA?'이륜차 사고 다발지점':'이륜차 공익제보 다발존'}</span><br><b>${esc(d.name)}</b><br><span class="k">${esc([d.sido,d.sigungu].filter(Boolean).join(' '))}</span><br>`+
+    rows.filter(r=>r[1]!==''&&r[1]!=null&&r[1]!=='undefined건').map(r=>`${r[0]}: <b>${esc(r[1])}</b>`).join('<br>')+
+    (d.note?`<br><span class="k">비고: ${esc(d.note)}</span>`:'')+
+    `<br><a href="https://map.kakao.com/link/map/${encodeURIComponent(d.name)},${d.lat},${d.lng}" target="_blank" rel="noopener">카카오맵에서 보기</a></div>`;
+}
+function build(type){
+  const g=groups[type];g.clearLayers();
+  const rows=data[type];const max=Math.max(1,...rows.map(d=>+d.count||0));
+  for(const d of rows){
+    d.type=type;
+    const s=Math.round(26+18*Math.sqrt((+d.count||0)/max));
+    const m=L.marker([d.lat,d.lng],{icon:L.divIcon({html:`<div class="pin ${type==='report'?'rep':'acc'}" style="width:${s}px;height:${s}px">${+d.count||''}</div>`,className:'',iconSize:[s,s]}),title:d.name});
+    m.bindPopup(popup(d));g.addLayer(m);markers.set(d.id,m);
+  }
+  $(type==='report'?'nRep':'nAcc').textContent=rows.length.toLocaleString()+'곳';
+}
+function refreshAll(){
+  markers.clear();build('report');build('accident');
+  for(const k in groups){on[k]?map.addLayer(groups[k]):map.removeLayer(groups[k])}
+  const all=[...data.report,...data.accident].map(d=>d.sido).filter(Boolean);
+  const cur=$('fSido').value;
+  $('fSido').innerHTML='<option value="">전국</option>'+[...new Set(all)].sort().map(s=>`<option ${s===cur?'selected':''}>${esc(s)}</option>`).join('');
+  const notes=[...new Set([srcNote.report,srcNote.accident].filter(Boolean))];
+  $('src').textContent=(info.baseDate?info.baseDate+' · ':'')+'출처: '+(notes.join(' / ')||'-');
+  $('srcInfo').textContent='공익제보 다발존: '+(srcNote.report||'-')+' / 사고 다발지점: '+(srcNote.accident||'-');
+  renderList();
+}
+function renderList(){
+  const sido=$('fSido').value,q=$('fQ').value.trim();
+  const rows=[...(on.report?data.report:[]),...(on.accident?data.accident:[])]
+    .filter(d=>(!sido||d.sido===sido)&&(!q||(d.name+' '+(d.sigungu||'')).includes(q)))
+    .sort((a,b)=>(b.count||0)-(a.count||0));
+  const shown=rows.slice(0,300);
+  $('list').innerHTML=shown.length?shown.map(d=>`<li><button data-id="${esc(d.id)}"><span class="badge" style="background:var(--${d.type==='report'?'rep':'acc'})"></span><span><span class="nm">${esc(d.name)}</span><br><span class="meta">${esc([d.sido,d.sigungu].filter(Boolean).join(' '))}${d.issue?' · '+esc(d.issue):''}</span></span><span class="cnt">${(+d.count||0).toLocaleString()}<small>${d.type==='report'?'제보':'사고'}</small></span></button></li>`).join('')
+    +(rows.length>300?`<li class="empty">상위 300곳만 표시합니다. 시도 선택이나 검색으로 범위를 좁혀 주십시오.</li>`:'')
+    :'<li class="empty">조건에 맞는 지점이 없습니다.</li>';
+}
+$('list').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-id]');if(!b)return;
+  const m=markers.get(b.dataset.id);if(!m)return;
+  const d=[...data.report,...data.accident].find(x=>x.id===b.dataset.id);
+  groups[d.type].zoomToShowLayer(m,()=>{map.setView(m.getLatLng(),Math.max(map.getZoom(),15));m.openPopup()});
+  if(matchMedia('(max-width:820px)').matches)$('side').classList.add('min');
+});
+for(const [btn,k] of [['tRep','report'],['tAcc','accident']])$(btn).addEventListener('click',()=>{on[k]=!on[k];$(btn).setAttribute('aria-pressed',on[k]);on[k]?map.addLayer(groups[k]):map.removeLayer(groups[k]);renderList()});
+$('fSido').addEventListener('change',()=>{
+  renderList();const s=$('fSido').value;
+  const pts=[...data.report,...data.accident].filter(d=>!s||d.sido===s).map(d=>[d.lat,d.lng]);
+  if(pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:14});
+});
+$('fQ').addEventListener('input',renderList);
+$('sheetBtn').addEventListener('click',()=>$('side').classList.toggle('min'));
+$('fQ').addEventListener('focus',()=>$('side').classList.remove('min'));
+
+// 내 위치
+let me;
+$('bLoc').addEventListener('click',()=>{
+  if(!navigator.geolocation){return}
+  navigator.geolocation.getCurrentPosition(p=>{
+    const ll=[p.coords.latitude,p.coords.longitude];
+    if(me)me.setLatLng(ll);else me=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#3d8bfd',fillOpacity:1}).addTo(map);
+    map.setView(ll,15);
+  },()=>{$('upMsg').textContent='';openDlg('dInfo')},{enableHighAccuracy:true,timeout:10000});
+});
+
+// 대화상자
+const openDlg=id=>$(id).showModal();
+$('bData').addEventListener('click',()=>openDlg('dData'));
+$('bInfo').addEventListener('click',()=>openDlg('dInfo'));
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));
+
+// CSV 처리
+function parseCSV(t){
+  const rows=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===','){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}
+    else f+=c}
+  if(f!==''||row.length){row.push(f);rows.push(row)}
+  return rows.filter(r=>r.some(x=>x.trim()!==''));
+}
+function decode(buf){try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){return new TextDecoder('euc-kr').decode(buf)}}
+const ALIAS={
+  lat:['위도','lat','latitude','la_crd','y'],lng:['경도','lng','lon','longitude','lo_crd','x'],
+  name:['지점명','사고지역위치명','명칭','위치','spot_nm','name'],
+  sigu:['사고다발지역시도시군구','sido_sgg_nm','시도시군구'],sido:['시도','sido'],sigungu:['시군구','sigungu'],
+  count:['제보건수','사고건수','발생건수','건수','occrrnc_cnt','count'],
+  dead:['사망자수','dth_dnv_cnt','dead'],injured:['사상자수','caslt_cnt','injured'],
+  issue:['주요위반','위반유형','issue'],note:['비고','note'],kind:['사고유형구분','사고유형']
+};
+function toRows(text,type){
+  const r=parseCSV(text.replace(/^\uFEFF/,''));if(r.length<2)throw new Error('자료 행이 없습니다.');
+  const h=r[0].map(x=>x.trim().toLowerCase());
+  const col=k=>{for(const a of ALIAS[k]){const i=h.indexOf(a.toLowerCase());if(i>=0)return i}return -1};
+  const c={};for(const k in ALIAS)c[k]=col(k);
+  if(c.lat<0||c.lng<0)throw new Error('위도·경도 열을 찾을 수 없습니다.');
+  let body=r.slice(1);
+  if(c.kind>=0&&type==='accident'&&body.some(x=>/이륜/.test(x[c.kind])))body=body.filter(x=>/이륜/.test(x[c.kind]));
+  const g=(x,k)=>c[k]>=0?String(x[c[k]]??'').trim():'';
+  const out=[];
+  body.forEach((x,i)=>{
+    const lat=parseFloat(g(x,'lat')),lng=parseFloat(g(x,'lng'));
+    if(!(lat>32&&lat<39.5&&lng>124&&lng<132.5))return;
+    let sido=g(x,'sido'),sigungu=g(x,'sigungu');
+    const sg=g(x,'sigu');
+    if(sg&&!sido){const p=sg.split(/\s+/);sido=p[0];sigungu=sigungu||(p[1]||'').replace(/\d+$/,'')}
+    const num=k=>{const v=g(x,k);return v===''?null:+v.replace(/,/g,'')};
+    out.push({id:type[0]+'u'+i,type,name:g(x,'name')||'(명칭 없음)',sido:normSido(sido),sigungu,lat,lng,count:num('count')||0,dead:num('dead'),injured:num('injured'),issue:g(x,'issue'),note:g(x,'note')});
+  });
+  if(!out.length)throw new Error('국내 좌표로 인식된 지점이 없습니다.');
+  return out;
+}
+const up=up0;
+function save(){try{const o={};for(const k in up)o[k]={rows:data[k],note:srcNote[k]};localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
+for(const [inp,type] of [['fAcc','accident'],['fRep','report']])$(inp).addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const rows=toRows(decode(await f.arrayBuffer()),type);
+    data[type]=rows;srcNote[type]=f.name;up[type]=1;on[type]=true;$(type==='report'?'tRep':'tAcc').setAttribute('aria-pressed','true');
+    refreshAll();save();
+    map.fitBounds(rows.map(d=>[d.lat,d.lng]),{padding:[30,30],maxZoom:14});
+    $('upMsg').textContent=`${f.name}: ${rows.length.toLocaleString()}개 지점을 불러왔습니다.`;
+  }catch(err){$('upMsg').textContent='불러오기 실패 — '+err.message}
+  e.target.value='';
+});
+$('bReset').addEventListener('click',()=>{
+  try{localStorage.removeItem(KEY)}catch(e){}
+  for(const k in up)delete up[k];
+  data={report:BASE.filter(d=>d.type==='report'),accident:BASE.filter(d=>d.type==='accident')};
+  srcNote={report:info.source||'',accident:info.source||''};refreshAll();
+  $('upMsg').textContent='기본 자료로 되돌렸습니다.';
+});
+
+refreshAll();
+if(innerWidth>820)$('side').classList.remove('min');
+}
+</script>
+</body>
+</html>
