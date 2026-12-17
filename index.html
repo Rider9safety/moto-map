@@ -184,6 +184,7 @@ code{background:var(--chip);border-radius:4px;padding:1px 4px;font-size:13px;ove
 <script src="lib/leaflet.js"></script>
 <script src="lib/leaflet.markercluster.js"></script>
 <script src="data/data.js"></script>
+<script src="data/korea.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -203,8 +204,20 @@ if(info.title){$('ttl').textContent=info.title;document.title=info.title}
 if(info.subtitle)$('sub').textContent=info.subtitle;
 
 // 지도
-const map=L.map('map',{zoomControl:true,preferCanvas:false}).setView([36.35,127.8],7);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+// 지도: 대한민국 영역으로 제한
+const KR_VIEW=L.latLngBounds([33.0,124.6],[38.65,131.0]);     // 처음 보이는 범위(독도 제외 본토·제주·울릉)
+const KR_MAX=L.latLngBounds([32.3,123.3],[39.4,132.6]);       // 이동 가능 범위(독도 포함)
+const map=L.map('map',{zoomControl:true,maxBounds:KR_MAX,maxBoundsViscosity:1,zoomSnap:0.5}).fitBounds(KR_VIEW,{paddingBottomRight:[0,innerWidth<=820?200:0]});
+const fitMin=()=>map.setMinZoom(Math.max(5,map.getBoundsZoom(KR_VIEW)-0.5));
+fitMin();addEventListener('resize',()=>setTimeout(fitMin,200));
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,bounds:KR_MAX,noWrap:true,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+// 국외 지역 가림
+if(window.KOREA_RINGS){
+  map.createPane('mask').style.zIndex=350;
+  const W=[[10,100],[10,160],[60,160],[60,100]];
+  L.polygon([W,...window.KOREA_RINGS],{pane:'mask',stroke:false,fillColor:'#dfe5ea',fillOpacity:.92,interactive:false}).addTo(map);
+  L.polyline(window.KOREA_RINGS,{pane:'mask',color:'#8a9aa8',weight:1,opacity:.7,interactive:false}).addTo(map);
+}
 const groups={
   report:L.markerClusterGroup({maxClusterRadius:45,iconCreateFunction:c=>clusterIcon(c,'rep')}),
   accident:L.markerClusterGroup({maxClusterRadius:45,iconCreateFunction:c=>clusterIcon(c,'acc')})
